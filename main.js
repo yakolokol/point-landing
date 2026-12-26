@@ -47,7 +47,7 @@ const form = document.querySelector('#download-form');
 const code = document.querySelector('#download-code');
 const statusLine = document.querySelector('#download-message');
 const submit = form.querySelector('[type="submit"]');
-const portableSize = 34861814;
+const portableSize = 34862208;
 const partSize = 720896;
 const partCount = Math.ceil(portableSize / partSize);
 let download;
@@ -62,7 +62,7 @@ async function loadPortable(signal) {
     const batch = Array.from({length:Math.min(6, partCount - start)}, (_, index) => start + index);
     const buffers = await Promise.all(batch.map(async index => {
       const name = String(index).padStart(2, '0');
-      const response = await fetch('download/parts/part-' + name + '.bin', {signal});
+      const response = await fetch('download/parts-1.0.1/part-' + name + '.bin', {signal});
       if (!response.ok) throw new Error('Portable file unavailable');
       const part = await response.arrayBuffer();
       if (part.byteLength !== Math.min(partSize, portableSize - index * partSize)) throw new Error('Incomplete Portable file');
