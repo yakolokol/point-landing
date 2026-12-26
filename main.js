@@ -61,8 +61,9 @@ form.addEventListener('submit', async event => {
     if (response.status === 429) { statusLine.textContent = 'Слишком много попыток. Попробуй через 15 минут.'; return; }
     if (!response.ok) throw new Error('Download unavailable');
     const {url} = await response.json();
-    const href = new URL(url, location.origin);
-    if (href.origin !== location.origin || href.pathname !== '/api/portable') throw new Error('Invalid download location');
+    const downloadOrigin = new URL(form.action).origin;
+    const href = new URL(url, downloadOrigin);
+    if (href.origin !== downloadOrigin || href.pathname !== '/api/portable') throw new Error('Invalid download location');
     const link = document.createElement('a');
     link.href = href.href;
     link.download = 'POINT-Portable-Windows.zip';

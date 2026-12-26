@@ -1,4 +1,5 @@
 const archiveKey = 'POINT-Portable-Windows.zip';
+const pagesOrigin = 'https://yakolokol.github.io';
 const windowMs = 15 * 60 * 1000;
 const allowedSize = 80 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -37,7 +38,7 @@ async function takeAttempt(env, ip, now) {
 async function authorize(request, env, url) {
   if (!env.POINT_DOWNLOAD_CODE || !env.POINT_DOWNLOAD_KEY || !env.DB || !env.BUCKET) return json({error:'unavailable'}, 503);
   const origin = request.headers.get('origin');
-  if (origin && origin !== url.origin) return json({error:'origin'}, 403);
+  if (origin && origin !== url.origin && origin !== pagesOrigin) return json({error:'origin'}, 403);
   if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return json({error:'type'}, 415);
   const header = Number(request.headers.get('content-length'));
   if (!header || header > 64) return json({error:'size'}, 400);
@@ -80,8 +81,19 @@ async function putArchive(request, env) {
 export function createSite(assets) {
   return {async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/api/download') {
+      let response;
+      try {
+        response = await authorize(request, env, url);
+      } catch (error) {
+        console.error('POINT authorization failed', error.message);
+        response = json({error:'unavailable'}, 503);
+      }
+      response.headers.set('Vary', 'Origin');
+      if (request.headers.get('origin') === pagesOrigin) response.headers.set('Access-Control-Allow-Origin', pagesOrigin);
+      return response;
+    }
     try {
-      if (request.method === 'POST' && url.pathname === '/api/download') return await authorize(request, env, url);
       if (request.method === 'GET' && url.pathname === '/api/portable') return await download(env, url);
       if (request.method === 'PUT' && url.pathname === '/api/portable') return await putArchive(request, env);
     } catch (error) {
