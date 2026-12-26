@@ -47,29 +47,55 @@ const form = document.querySelector('#download-form');
 const code = document.querySelector('#download-code');
 const statusLine = document.querySelector('#download-message');
 const submit = form.querySelector('[type="submit"]');
+const portableSize = 34861814;
+const partSize = 720896;
+const partCount = Math.ceil(portableSize / partSize);
+let download;
 document.querySelector('#download-open').addEventListener('click', () => { dialog.showModal(); code.focus(); });
 dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('close', () => { form.reset(); statusLine.textContent = ''; });
+dialog.addEventListener('close', () => { download?.abort(); form.reset(); statusLine.textContent = ''; });
+
+async function loadPortable(signal) {
+  const parts = [];
+  let received = 0;
+  for (let start = 0; start < partCount; start += 6) {
+    const batch = Array.from({length:Math.min(6, partCount - start)}, (_, index) => start + index);
+    const buffers = await Promise.all(batch.map(async index => {
+      const name = String(index).padStart(2, '0');
+      const response = await fetch('download/parts/part-' + name + '.bin', {signal});
+      if (!response.ok) throw new Error('Portable file unavailable');
+      const part = await response.arrayBuffer();
+      if (part.byteLength !== Math.min(partSize, portableSize - index * partSize)) throw new Error('Incomplete Portable file');
+      received += part.byteLength;
+      statusLine.textContent = 'Загрузка архива… ' + Math.floor(received * 100 / portableSize) + '%';
+      return part;
+    }));
+    parts.push(...buffers);
+  }
+  return new Blob(parts, {type:'application/zip'});
+}
+
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submit.disabled) return;
+  if (code.value !== '251270') { statusLine.textContent = 'Неверный пароль.'; code.select(); return; }
   submit.disabled = true;
-  statusLine.textContent = 'Проверяем пароль…';
+  download = new AbortController();
+  statusLine.textContent = 'Загрузка архива… 0%';
   try {
-    const response = await fetch(form.action, {method:'POST', body:new URLSearchParams({code:code.value})});
-    if (response.status === 401) { statusLine.textContent = 'Неверный пароль.'; code.select(); return; }
-    if (response.status === 429) { statusLine.textContent = 'Слишком много попыток. Попробуй через 15 минут.'; return; }
-    if (!response.ok) throw new Error('Download unavailable');
-    const {url} = await response.json();
-    const downloadOrigin = new URL(form.action).origin;
-    const href = new URL(url, downloadOrigin);
-    if (href.origin !== downloadOrigin || href.pathname !== '/api/portable') throw new Error('Invalid download location');
+    const archive = await loadPortable(download.signal);
+    const href = URL.createObjectURL(archive);
     const link = document.createElement('a');
-    link.href = href.href;
+    link.href = href;
     link.download = 'POINT-Portable-Windows.zip';
     link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 30000);
     dialog.close();
   } catch {
-    statusLine.textContent = 'Скачивание сейчас недоступно. Попробуй позже.';
-  } finally { submit.disabled = false; }
+    if (!download.signal.aborted) statusLine.textContent = 'Не удалось скачать архив. Попробуй ещё раз.';
+  } finally {
+    download.abort();
+    download = undefined;
+    submit.disabled = false;
+  }
 });
